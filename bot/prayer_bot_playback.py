@@ -200,8 +200,8 @@ class PrayerBotPlaybackMixin:
         cb = self._make_schedule_disconnect(guild_id)
         await cb(player, track)
 
-    async def _start_prayer_playback(self, guild_id: str, prayer_type: PrayerType, filename: str, is_adhoc: bool = False, *, with_opener: bool = True) -> bool:
-        plan = session_plan(prayer_type, with_opener=with_opener)
+    async def _start_prayer_playback(self, guild_id: str, prayer_type: PrayerType, filename: str, is_adhoc: bool = False, *, with_opener: bool = True, repeat: int = 1) -> bool:
+        plan = session_plan(prayer_type, with_opener=with_opener, repeat=repeat)
         if filename != plan[-1].filename and not any(s.filename == filename for s in plan):
             log.warning("Ignoring stale filename '%s' for guild %s, using session plan", filename, guild_id)
         log.info("Prayer session for guild %s: %s", guild_id, " -> ".join(s.key for s in plan))
@@ -227,10 +227,13 @@ class PrayerBotPlaybackMixin:
             log.info("Starting adhoc prayer sequence for guild %s", guild_id)
             await asyncio.sleep(5)
             announce_done = asyncio.Event()
-            if len(plan) > 1:
-                announce = f"Reciting the Three Daily Prayers, followed by {prayer_type.value.title()} prayers."
+            times = f" {repeat} times" if repeat > 1 else ""
+            if prayer_type is PrayerType.THREE_DAILY:
+                announce = f"Reciting the Three Daily Prayers{times}."
+            elif len(plan) > 1:
+                announce = f"Reciting the Three Daily Prayers, followed by {prayer_type.value.title()} prayers{times}."
             else:
-                announce = f"Reciting {prayer_type.value.title()} prayers."
+                announce = f"Reciting {prayer_type.value.title()} prayers{times}."
             await self._say_tts(guild_id, announce, done_event=announce_done)
             try:
                 await asyncio.wait_for(announce_done.wait(), timeout=30.0)

@@ -8,6 +8,7 @@ from bot.prayer_session import (
     OPENER_FILENAME,
     OPENER_TRADITIONS,
     NO_OPENER_TYPES,
+    session_expected_seconds,
     session_plan,
 )
 from db.models import PrayerType, PRAYER_AUDIO_MAP
@@ -74,3 +75,34 @@ def test_pause_constant_is_15_seconds():
 def test_no_opener_types_only_psalm():
     assert NO_OPENER_TYPES == frozenset({PrayerType.PSALM_91})
     assert PrayerType.THREE_DAILY in OPENER_TRADITIONS
+
+
+def test_repeat_plays_recitation_n_times():
+    plan = session_plan(PrayerType.CHRISTIAN, repeat=5)
+    assert [step.key for step in plan] == [
+        "opener", "recitation", "recitation-2", "recitation-3", "recitation-4", "recitation-5"
+    ]
+    assert {step.filename for step in plan[1:]} == {PRAYER_AUDIO_MAP[PrayerType.CHRISTIAN]}
+
+
+def test_repeat_outside_2_to_5_means_once():
+    assert session_plan(PrayerType.SUFI) == session_plan(PrayerType.SUFI, repeat=1)
+    for bad in (0, 1, 6, -2):
+        assert len(session_plan(PrayerType.SUFI, repeat=bad)) == 2
+
+
+def test_repeat_applies_to_three_daily_and_psalm():
+    three = session_plan(PrayerType.THREE_DAILY, repeat=3)
+    assert len(three) == 3
+    assert {step.filename for step in three} == {OPENER_FILENAME}
+    psalm = session_plan(PrayerType.PSALM_91, repeat=4)
+    assert len(psalm) == 4
+    assert psalm[-1].key == "recitation-4"
+
+
+def test_expected_seconds_scales_with_repeat():
+    # 720 s per recitation covers the longest recording (Christian, 11.7 min).
+    assert session_expected_seconds(session_plan(PrayerType.JEWISH)) == 1020
+    assert session_expected_seconds(session_plan(PrayerType.JEWISH, repeat=3)) == 2460
+    assert session_expected_seconds(session_plan(PrayerType.THREE_DAILY)) == 720
+    assert session_expected_seconds(session_plan(PrayerType.CHRISTIAN, repeat=5)) == 3900

@@ -561,9 +561,9 @@ def test_watchdog_window_covers_two_track_session():
     bot._session_steps["g1"] = plan
     secs = bot._session_expected_seconds("g1")
     assert secs is not None and secs > WATCHDOG_MAX_WINDOW_SECONDS
-    # single track uses default window
+    # single track is one recitation window
     bot._session_steps["g1"] = session_plan(PrayerType.PSALM_91)
-    assert bot._session_expected_seconds("g1") == WATCHDOG_MAX_WINDOW_SECONDS
+    assert bot._session_expected_seconds("g1") == 720
 
 
 def test_replay_starts_from_opener():
