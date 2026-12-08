@@ -42,3 +42,31 @@ def test_ping_store_and_scheduler_fire():
                 mock_dt.now.return_value = datetime(2024, 1, 1, *hhmm, tzinfo=pytz.utc)  # Monday
                 asyncio.run(scheduler._check_and_play())
         assert pings == [30, 15, 10, 5]
+
+
+def test_pings_across_midnight_are_not_duplicated():
+    # A 00:05 prayer pings the evening before, so its keys are dated a day ahead;
+    # two ticks inside each window prove the daily prune does not drop them.
+    async def run():
+        with Database(":memory:") as db:
+            upsert_schedule(db, "g", 1, PrayerType.CHRISTIAN, time(0, 5))  # Tuesday
+            pings: list[int] = []
+
+            async def on_ping(_guild_id, _prayer_type, minutes):
+                pings.append(minutes)
+
+            async def play(*_args):
+                return True
+
+            scheduler = PrayerScheduler(db, play, "g")
+            scheduler.on_ping = on_ping
+            for hh, mm, ss in ((23, 35, 0), (23, 35, 30), (23, 50, 0), (23, 50, 30),
+                               (23, 55, 0), (23, 55, 30), (0, 0, 0), (0, 0, 30)):
+                day = 1 if hh == 23 else 2
+                now = datetime(2024, 1, day, hh, mm, ss, tzinfo=pytz.utc)
+                with patch("bot.prayer_scheduler.datetime") as mock_dt:
+                    mock_dt.now.return_value = now
+                    await scheduler._check_and_play()
+            return pings
+
+    assert asyncio.run(run()) == [30, 15, 10, 5]

@@ -110,7 +110,7 @@ class PrayerScheduler:
 
         self._pre_joined = {k for k in self._pre_joined if k.split(":")[0] >= today_str}
         self._played = {k for k in self._played if k.startswith(today_str)}
-        self._pinged = {k for k in self._pinged if k.startswith(today_str)}
+        self._pinged = {k for k in self._pinged if k.split(":")[0] >= today_str}  # prayer date
 
         cfg = get_guild_config(self.db, self.guild_id)
         pre_join_mins = cfg.pre_join_minutes if cfg else 10

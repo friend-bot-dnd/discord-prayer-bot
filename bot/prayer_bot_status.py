@@ -123,14 +123,15 @@ class PrayerBotStatusMixin:
 
         label = prayer_type.value.replace("_", " ").title()
         for user_id in ping_recipients(self.db, guild_id, prayer_type.value, minutes):
-            user = self.get_user(int(user_id))
             try:
-                if user:
-                    await user.send(f"\u23f0 {minutes} min until the {label} prayer.")
-            except Exception:
-                log.debug("Ping DM blocked for %s", user_id)
+                user = self.get_user(int(user_id)) or await self.fetch_user(int(user_id))
+                await user.send(f"\u23f0 {minutes} min until the {label} prayer.")
+            except Exception as exc:
+                log.warning("Ping DM to %s failed: %s", user_id, exc)
 
     def _setup_slash_commands(self) -> None:
+        from bot.prayer_scheduler import PING_OFFSETS  # one source of truth for the offsets
+
         @self.tree.command(name="start", description="Play a prayer adhoc")
         @discord.app_commands.describe(
             prayer_type="The type of prayer to play",
@@ -172,7 +173,7 @@ class PrayerBotStatusMixin:
             enabled="On or off",
         )
         @discord.app_commands.choices(
-            minutes=[discord.app_commands.Choice(name=f"{m} min", value=m) for m in (5, 10, 15, 30)],
+            minutes=[discord.app_commands.Choice(name=f"{m} min", value=m) for m in PING_OFFSETS],
             prayer_type=[
                 discord.app_commands.Choice(name=t.replace("_", " ").title(), value=t)
                 for t in ("all", *(p.value for p in PrayerType))
@@ -185,17 +186,22 @@ class PrayerBotStatusMixin:
             prayer_type: str = "all",
             enabled: bool = True,
         ):
-            from bot.prayer_scheduler import PING_OFFSETS
-            from db.prayers import set_prayer_ping
+            from db.prayers import has_prayer_ping, set_prayer_ping
 
             uid = str(interaction.user.id)
             gid = str(interaction.guild_id)
-            for offset in (minutes,) if minutes else PING_OFFSETS:
+            offsets = (minutes,) if minutes else PING_OFFSETS
+            for offset in offsets:
                 set_prayer_ping(self.db, gid, uid, prayer_type, offset, enabled)
+            note = ""
+            if not enabled and prayer_type != "all" and any(
+                has_prayer_ping(self.db, gid, uid, "all", o) for o in offsets
+            ):
+                note = " Your all-prayers ping at that time is still on; turn that off too."
             state = "on" if enabled else "off"
             when = f"{minutes} min" if minutes else "every"
             await interaction.response.send_message(
-                f"\u23f0 {when} ping {state} for {prayer_type.replace('_', ' ')}.",
+                f"\u23f0 {when} ping {state} for {prayer_type.replace('_', ' ')}.{note}",
                 ephemeral=True,
             )
 
