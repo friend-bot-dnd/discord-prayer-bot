@@ -191,13 +191,22 @@ class PrayerBotStatusMixin:
             uid = str(interaction.user.id)
             gid = str(interaction.guild_id)
             offsets = (minutes,) if minutes else PING_OFFSETS
-            for offset in offsets:
-                set_prayer_ping(self.db, gid, uid, prayer_type, offset, enabled)
+            try:
+                for offset in offsets:
+                    set_prayer_ping(self.db, gid, uid, prayer_type, offset, enabled)
+                leftover = not enabled and prayer_type != "all" and any(
+                    has_prayer_ping(self.db, gid, uid, "all", o) for o in offsets
+                )
+            except Exception as exc:
+                log.exception("Saving /pingme for %s failed: %s", uid, exc)
+                await interaction.response.send_message(
+                    "\u274c Could not save your ping setting. Please try again.", ephemeral=True
+                )
+                return
             note = ""
-            if not enabled and prayer_type != "all" and any(
-                has_prayer_ping(self.db, gid, uid, "all", o) for o in offsets
-            ):
-                note = " Your all-prayers ping at that time is still on; turn that off too."
+            if leftover:
+                when_note = "at each of those times" if not minutes else "at that time"
+                note = f" Your all-prayers ping {when_note} is still on; turn that off too."
             state = "on" if enabled else "off"
             when = f"{minutes} min" if minutes else "every"
             await interaction.response.send_message(
